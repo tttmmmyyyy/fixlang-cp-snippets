@@ -19,6 +19,7 @@
 module Main;
 
 import Snip.Sources;
+import Snip.Version;
 
 // 生成 AI で作ったコードを使うときに、提出に書く参照 URL の行。
 reference_line : String;
@@ -30,7 +31,8 @@ usage = [
     "  snip [-f <file>] <name>...   paste the snippets into the file (main.fix by default)",
     "  snip [-f <file>] revert [--force]",
     "                               restore the file to its latest backup",
-    "  snip --list                  list the snippets"
+    "  snip --list                  list the snippets",
+    "  snip --version               show the commit the binary was built from, and its date"
 ].to_iter.join("\n");
 
 // 貼り先 `file` の `n` 番目のバックアップのパス。番号は 3 桁にゼロ埋めする。
@@ -218,6 +220,7 @@ main : IO () = (
     let args = *get_args;
     let args = args.get_sub(1, args.@size);
     let snippets = all_snippets;
+    if args == ["--version"] { println("snip " + snip_version);; exit(0) };
     if args == ["--list"] {
         snippets.to_iter.fold_m((), |s, _| println(s.@name + "\t" + s.@title))
     };

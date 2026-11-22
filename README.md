@@ -24,6 +24,7 @@ snip Pell                # main.fix に Pell と、Pell が使う Integer、Sqrt
 snip -f other.fix Pell   # 貼り先のファイルを指定する
 snip revert              # main.fix を最新のバックアップの中身に戻す
 snip --list              # コード片の一覧
+snip --version           # ビルドした commit の hash と日時
 ```
 
 ## スニペットの構成
