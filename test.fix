@@ -1,11 +1,13 @@
 module Test;
 
 import CPLib.Arithmetic;
+import CPLib.Graph;
 import EZS::{cd, run_o, run_wi_oec, Context::default};
 import Snippets.Integer;
 import Snippets.Pell;
 import Snippets.RollingHash;
 import Snippets.SqrtMod;
+import Snippets.WarshallFloyd;
 
 test : IO () = (
     test_sqrt_mod;;
@@ -14,6 +16,7 @@ test : IO () = (
     test_pell_representatives;;
     test_pell_solutions;;
     test_rolling_hash;;
+    test_warshall_floyd;;
     test_out_of_range;;
     test_paste;;
     test_revert;;
@@ -252,4 +255,66 @@ test_rolling_hash : IO () = (
     // 同じ文字列の区間は、位置によらず同じハッシュ値になる
     assert_eq(|_|"same substrings", RollingHash::rolling_hash(str, 0, 4).@hash, RollingHash::rolling_hash(str, 7, 11).@hash);;
     assert_eq(|_|"different substrings", RollingHash::rolling_hash(str, 0, 4).@hash == RollingHash::rolling_hash(str, 1, 5).@hash, false)
+);
+
+// 線形合同法で次の乱数の種を作る
+_next_seed : U64 -> U64 = |seed| seed * 6364136223846793005_U64 + 1442695040888963407_U64;
+
+// 種から`[0, n)`の整数を取り出す
+_seed_below : I64 -> U64 -> I64 = |n, seed| (seed.shift_right(33_U64) % n.u64).i64;
+
+// 頂点数`n`、辺数`m`のランダムなグラフ。辺のコストは`w + p(u) - p(v)`（`w`は`[0, 10]`、ポテンシャル`p`は`[0, 10]`）
+// なので、負の辺はあるが負の閉路はない。自己ループと多重辺も含む
+_random_graph_without_negative_cycle : I64 -> I64 -> U64 -> (Graph I64, U64) = |n, m, seed| (
+    let (ps, seed) = range(0, n).fold(([], seed), |_, (ps, seed)|
+        let seed = _next_seed(seed);
+        (ps.push_back(_seed_below(11, seed)), seed)
+    );
+    let (b, seed) = range(0, m).fold((GraphBuilder::create(n), seed), |_, (b, seed)|
+        let seed = _next_seed(seed);
+        let u = _seed_below(n, seed);
+        let seed = _next_seed(seed);
+        let v = _seed_below(n, seed);
+        let seed = _next_seed(seed);
+        let w = _seed_below(11, seed);
+        (b.add_edge(u, v, w + ps.@(u) - ps.@(v)), seed)
+    );
+    (b.build, seed)
+);
+
+// 負の閉路のないグラフでは、各行がベルマンフォード法の距離と一致する。負の閉路があれば、対角に負の値が現れる
+test_warshall_floyd : IO () = (
+    assert_eq(|_|"no vertices", (GraphBuilder::create(0).build : Graph I64).warshall_floyd, []);;
+    range(0, 300).fold_m(1_U64, |case, seed|
+        let seed = _next_seed(seed);
+        let n = 1 + _seed_below(8, seed);
+        let seed = _next_seed(seed);
+        let m = _seed_below(3 * n, seed);
+        let (g, seed) = _random_graph_without_negative_cycle(n, m, seed);
+        let d = g.warshall_floyd;
+        range(0, n).fold_m((), |s, _|
+            assert_eq(|_|"warshall_floyd case={} start={}".format((case, s)), d.@(s), g.bellman_ford(s))
+        );;
+        pure $ seed
+    );;
+    // 負の閉路のないグラフに、コストの和が負の閉路 0 -> 1 -> ... -> n-1 -> 0 を足す
+    range(0, 100).fold_m(2_U64, |case, seed|
+        let seed = _next_seed(seed);
+        let n = 1 + _seed_below(8, seed);
+        let (g, seed) = _random_graph_without_negative_cycle(n, 2 * n, seed);
+        let b = range(0, n).fold(GraphBuilder::create(n), |u, b|
+            g.to_iter_edges(u).fold(b, |Edge { to : v, data : c }, b| b.add_edge(u, v, c))
+        );
+        let b = range(0, n).fold(b, |u, b| b.add_edge(u, (u + 1) % n, if u == 0 { -100 } else { 1 }));
+        let d = b.build.warshall_floyd;
+        assert(|_|"negative cycle case={}".format((case,)), range(0, n).check_any(|u| d.@(u).@(u) < 0));;
+        pure $ seed
+    );;
+    // どの辺もコストが -10^17 の密なグラフ。更新を続けると I64 が溢れる大きさでも、対角に負の値が残る
+    let n = 30;
+    let g = range(0, n).fold(GraphBuilder::create(n), |u, b|
+        range(0, n).fold(b, |v, b| if u == v { b } else { b.add_edge(u, v, -100000000000000000) })
+    ).build;
+    let d = g.warshall_floyd;
+    assert(|_|"negative cycle without overflow", range(0, n).check_any(|u| d.@(u).@(u) < 0))
 );

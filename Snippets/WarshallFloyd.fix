@@ -1,0 +1,55 @@
+module Snippets.WarshallFloyd;
+
+import CPLib.Graph;
+import CPLib.Trait;
+
+// ワーシャルフロイド法
+
+// ワーシャルフロイド法：グラフの全頂点対の最小コストを求める
+//
+// 戻り値`d`の`d.@(u).@(v)`は、頂点`u`から頂点`v`までの最小コスト。到達できない組には`Inf::inf`が、`d.@(u).@(u)`には 0 が入る。
+// 多重辺は最小のコストの辺を使う。
+//
+// 負の閉路があるときは、それを見つけた時点で計算をやめて返す。このとき、ある`u`で`d.@(u).@(u)`が負になる。ほかの成分は最小コストとは限らない。
+//
+// 計算量：O(n^3 + m)
+//
+// # Parameters
+// - `graph` : グラフ
+//
+// # Examples
+// ```fix
+// # import CPLib.Graph;
+// let g = GraphBuilder::create(3).add_edge(0, 1, 5).add_edge(1, 2, -2).add_edge(0, 2, 10).build;
+// let d = g.warshall_floyd;
+// assert_eq(|_|"", d.@(0), [0, 5, 3]);;
+// assert_eq(|_|"", d.@(2).@(0), I64::maximum)
+// ```
+warshall_floyd : [c : Additive, c : LessThan, c : Inf, c : Eq] Graph c -> Array (Array c);
+warshall_floyd = |graph| (
+    let n = graph.@size;
+    let d = Array::from_map(n, |u| Array::fill(n, inf).set(u, zero));
+    let d = range(0, n).fold(d, |u, d|
+        graph.to_iter_edges(u).fold(d, |Edge { to : v, data : cost }, d|
+            d.mod(u, |du| du.mod(v, |x| min(x, cost)))
+        )
+    );
+    // 中継する頂点を 0, 1, ..., k - 1 に限ったときの最小コストから、k まで許したときのものを求める
+    loop((d, 0), |(d, k)|
+        if k == n { break $ d };
+        let dk = d.@(k);
+        let d = range(0, n).fold(d, |u, d|
+            let duk = d.@(u).@(k);
+            if duk == inf { d };
+            d.mod(u, |du| range(0, n).fold(du, |v, du|
+                let dkv = dk.@(v);
+                if dkv == inf { du };
+                let c = duk + dkv;
+                if c < du.@(v) { du.set(v, c) } else { du }
+            ))
+        );
+        // 負の閉路があるまま続けると、コストが指数的に小さくなって溢れ、対角の符号が変わりうる
+        if range(0, n).check_any(|u| d.@(u).@(u) < zero) { break $ d };
+        continue $ (d, k + 1)
+    )
+);
