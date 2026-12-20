@@ -16,6 +16,7 @@ test : IO () = (
     test_rolling_hash;;
     test_out_of_range;;
     test_paste;;
+    test_list;;
     test_revert;;
     test_paste_skips_present;;
     pure()
@@ -56,6 +57,22 @@ test_paste : IO () = (
     assert_eq(|_|"pasted: " + err, (code, out), (0_U8, "([3, 7], (8, 3), 42)\n"));;
     assert_eq(|_|"backup", *read_file("main.fix.snip-backup.001"), *read_file("template.fix"));;
     ezs.cd("..")
+);
+
+// snip --list は、説明の始まりを、いちばん長い名前の 2 文字後ろにそろえる
+test_list : IO () = (
+    let ezs = EZS::Context::default;
+    let out = *ezs.run_o(["tool/snip", "--list"]);
+    let lines = out.split("\n").filter(|line| line != "").to_array;
+    // 行の名前の長さと、名前に続く空白の後ろで説明が始まる位置
+    let columns = lines.map(|line|
+        let name = line.find(" ", 0).as_some;
+        let bytes = line.get_bytes;
+        let title = range(name, line.get_size).filter(|i| bytes.@(i) != ' ').get_first.as_some;
+        (name, title)
+    );
+    let width = columns.to_iter.map(|(name, _)| name).fold(0, max) + 2;
+    assert_eq(|_|"snip --list: " + out, columns.to_iter.map(|(_, title)| title).filter(|title| title != width).get_size, 0)
 );
 
 // snip revert は貼り先を最新のバックアップに戻し、戻す前の中身もバックアップに取る。続けて revert すると、

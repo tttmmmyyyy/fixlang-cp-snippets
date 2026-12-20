@@ -219,7 +219,11 @@ main : IO () = (
     let args = args.get_sub(1, args.@size);
     let snippets = all_snippets;
     if args == ["--list"] {
-        snippets.to_iter.fold_m((), |s, _| println(s.@name + "\t" + s.@title))
+        // 説明の始まりを、いちばん長い名前の後ろの 2 文字目にそろえる。名前は ASCII なので、バイト数が表示幅になる
+        let width = snippets.to_iter.map(|s| s.@name.@size).fold(0, max) + 2;
+        snippets.to_iter.fold_m((), |s, _|
+            println(range(s.@name.@size, width).fold(s.@name, |_, line| line + " ") + s.@title)
+        )
     };
     let (file, names) = if args.@size >= 2 && args.@(0) == "-f" {
         (args.@(1), args.get_sub(2, args.@size))
