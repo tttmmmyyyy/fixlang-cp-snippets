@@ -282,7 +282,7 @@ _random_graph_without_negative_cycle : I64 -> I64 -> U64 -> (GraphBuilder I64, U
     (b, seed)
 );
 
-// 負の閉路のないグラフでは、各行がベルマンフォード法の距離と一致する。負の閉路があれば、対角に負の値が現れる
+// 負の閉路のないグラフでは、各行がベルマンフォード法の距離と一致する。負の閉路があれば、対角成分に負の値が現れる
 test_warshall_floyd : IO () = (
     assert_eq(|_|"no vertices", (GraphBuilder::create(0).build : Graph I64).warshall_floyd, []);;
     range(0, 300).fold_m(1_U64, |case, seed|
@@ -308,7 +308,7 @@ test_warshall_floyd : IO () = (
         assert(|_|"negative cycle case={}".format((case,)), range(0, n).check_any(|u| d.@(u).@(u) < 0));;
         pure $ seed
     );;
-    // どの辺もコストが -10^18 の密なグラフ。更新の途中で I64 が溢れても、対角に負の値が残る
+    // どの辺もコストが -10^18 の密なグラフ。更新の途中で I64 がオーバーフローしても、対角成分に負の値が残る
     let n = 30;
     let g = range(0, n).fold(GraphBuilder::create(n), |u, b|
         range(0, n).fold(b, |v, b| if u == v { b } else { b.add_edge(u, v, -1000000000000000000) })
