@@ -10,7 +10,7 @@ import CPLib.Trait;
 // 戻り値`d`の`d.@(u).@(v)`は、頂点`u`から頂点`v`までの最小コスト。到達できない組には`Inf::inf`が、`d.@(u).@(u)`には 0 が入る。
 // 多重辺は最小のコストの辺を使う。
 //
-// 負の閉路があるときは、それを見つけた時点で計算をやめて返す。このとき、ある`u`で`d.@(u).@(u)`が負になる。ほかの成分は最小コストとは限らない。
+// 負の閉路があるときは、ある`u`で`d.@(u).@(u)`が負になる。このとき、ほかの成分は最小コストとは限らない。
 //
 // 計算量：O(n^3 + m)
 //
@@ -34,11 +34,11 @@ warshall_floyd = |graph| (
             d.mod(u, |du| du.mod(v, |x| min(x, cost)))
         )
     );
-    // 中継する頂点を 0, 1, ..., k - 1 に限ったときの最小コストから、k まで許したときのものを求める
-    loop((d, 0), |(d, k)|
-        if k == n { break $ d };
+    // 中継する頂点を 0, 1, ..., k - 1 に限ったときの最小コストから、k まで許したときのものを求める。
+    // 各成分は減る一方なので、負の閉路を見つけて負になった対角は、溢れが起きても負のまま残る
+    range(0, n).fold(d, |k, d|
         let dk = d.@(k);
-        let d = range(0, n).fold(d, |u, d|
+        range(0, n).fold(d, |u, d|
             let duk = d.@(u).@(k);
             if duk == inf { d };
             d.mod(u, |du| range(0, n).fold(du, |v, du|
@@ -47,9 +47,6 @@ warshall_floyd = |graph| (
                 let c = duk + dkv;
                 if c < du.@(v) { du.set(v, c) } else { du }
             ))
-        );
-        // 負の閉路があるまま続けると、コストが指数的に小さくなって溢れ、対角の符号が変わりうる
-        if range(0, n).check_any(|u| d.@(u).@(u) < zero) { break $ d };
-        continue $ (d, k + 1)
+        )
     )
 );

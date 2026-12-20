@@ -310,11 +310,11 @@ test_warshall_floyd : IO () = (
         assert(|_|"negative cycle case={}".format((case,)), range(0, n).check_any(|u| d.@(u).@(u) < 0));;
         pure $ seed
     );;
-    // どの辺もコストが -10^17 の密なグラフ。更新を続けると I64 が溢れる大きさでも、対角に負の値が残る
+    // どの辺もコストが -10^18 の密なグラフ。更新の途中で I64 が溢れても、対角に負の値が残る
     let n = 30;
     let g = range(0, n).fold(GraphBuilder::create(n), |u, b|
-        range(0, n).fold(b, |v, b| if u == v { b } else { b.add_edge(u, v, -100000000000000000) })
+        range(0, n).fold(b, |v, b| if u == v { b } else { b.add_edge(u, v, -1000000000000000000) })
     ).build;
     let d = g.warshall_floyd;
-    assert(|_|"negative cycle without overflow", range(0, n).check_any(|u| d.@(u).@(u) < 0))
+    assert(|_|"negative cycle with overflow", range(0, n).check_any(|u| d.@(u).@(u) < 0))
 );
