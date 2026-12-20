@@ -25,10 +25,9 @@ import CPLib.Trait;
 // assert_eq(|_|"", d.@(0), [0, 5, 3]);;
 // assert_eq(|_|"", d.@(2).@(0), I64::maximum)
 // ```
-warshall_floyd : [c : Additive, c : LessThan, c : Inf, c : Eq] Graph c -> Array (Array c);
-warshall_floyd = |graph| (
+warshall_floyd : [c : Additive, c : LessThan, c : Inf, c : Eq] Graph c -> Array (Array c) = |graph| (
     let n = graph.@size;
-    let d = Array::from_map(n, |u| Array::fill(n, inf).set(u, zero));
+    let d = from_map(n, |u| fill(n, inf).set(u, zero));
     let d = range(0, n).fold(d, |u, d|
         graph.to_iter_edges(u).fold(d, |Edge { to : v, data : cost }, d|
             d.mod(u, |du| du.mod(v, |x| min(x, cost)))

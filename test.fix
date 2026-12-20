@@ -263,9 +263,9 @@ _next_seed : U64 -> U64 = |seed| seed * 6364136223846793005_U64 + 14426950408889
 // 種から`[0, n)`の整数を取り出す
 _seed_below : I64 -> U64 -> I64 = |n, seed| (seed.shift_right(33_U64) % n.u64).i64;
 
-// 頂点数`n`、辺数`m`のランダムなグラフ。辺のコストは`w + p(u) - p(v)`（`w`は`[0, 10]`、ポテンシャル`p`は`[0, 10]`）
+// 頂点数`n`、辺数`m`のランダムなグラフを作る途中の`GraphBuilder`。辺のコストは`w + p(u) - p(v)`（`w`は`[0, 10]`、ポテンシャル`p`は`[0, 10]`）
 // なので、負の辺はあるが負の閉路はない。自己ループと多重辺も含む
-_random_graph_without_negative_cycle : I64 -> I64 -> U64 -> (Graph I64, U64) = |n, m, seed| (
+_random_graph_without_negative_cycle : I64 -> I64 -> U64 -> (GraphBuilder I64, U64) = |n, m, seed| (
     let (ps, seed) = range(0, n).fold(([], seed), |_, (ps, seed)|
         let seed = _next_seed(seed);
         (ps.push_back(_seed_below(11, seed)), seed)
@@ -279,7 +279,7 @@ _random_graph_without_negative_cycle : I64 -> I64 -> U64 -> (Graph I64, U64) = |
         let w = _seed_below(11, seed);
         (b.add_edge(u, v, w + ps.@(u) - ps.@(v)), seed)
     );
-    (b.build, seed)
+    (b, seed)
 );
 
 // 負の閉路のないグラフでは、各行がベルマンフォード法の距離と一致する。負の閉路があれば、対角に負の値が現れる
@@ -290,7 +290,8 @@ test_warshall_floyd : IO () = (
         let n = 1 + _seed_below(8, seed);
         let seed = _next_seed(seed);
         let m = _seed_below(3 * n, seed);
-        let (g, seed) = _random_graph_without_negative_cycle(n, m, seed);
+        let (b, seed) = _random_graph_without_negative_cycle(n, m, seed);
+        let g = b.build;
         let d = g.warshall_floyd;
         range(0, n).fold_m((), |s, _|
             assert_eq(|_|"warshall_floyd case={} start={}".format((case, s)), d.@(s), g.bellman_ford(s))
@@ -301,10 +302,7 @@ test_warshall_floyd : IO () = (
     range(0, 100).fold_m(2_U64, |case, seed|
         let seed = _next_seed(seed);
         let n = 1 + _seed_below(8, seed);
-        let (g, seed) = _random_graph_without_negative_cycle(n, 2 * n, seed);
-        let b = range(0, n).fold(GraphBuilder::create(n), |u, b|
-            g.to_iter_edges(u).fold(b, |Edge { to : v, data : c }, b| b.add_edge(u, v, c))
-        );
+        let (b, seed) = _random_graph_without_negative_cycle(n, 2 * n, seed);
         let b = range(0, n).fold(b, |u, b| b.add_edge(u, (u + 1) % n, if u == 0 { -100 } else { 1 }));
         let d = b.build.warshall_floyd;
         assert(|_|"negative cycle case={}".format((case,)), range(0, n).check_any(|u| d.@(u).@(u) < 0));;
