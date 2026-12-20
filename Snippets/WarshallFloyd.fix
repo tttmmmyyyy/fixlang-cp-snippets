@@ -30,7 +30,7 @@ warshall_floyd : [c : Additive, c : LessThan, c : Inf, c : Eq] Graph c -> Array 
     let d = from_map(n, |u| fill(n, inf).set(u, zero));
     let d = range(0, n).fold(d, |u, d|
         graph.to_iter_edges(u).fold(d, |Edge { to : v, data : cost }, d|
-            d.mod(u, |du| du.mod(v, |x| min(x, cost)))
+            d[u][v].imod(min(cost))
         )
     );
     // 中継する頂点を 0, 1, ..., k - 1 に限ったときの最小コストから、k まで許したときのものを求める。
@@ -38,9 +38,9 @@ warshall_floyd : [c : Additive, c : LessThan, c : Inf, c : Eq] Graph c -> Array 
     range(0, n).fold(d, |k, d|
         let dk = d.@(k);
         range(0, n).fold(d, |u, d|
-            let duk = d.@(u).@(k);
+            let duk = d[u][k].iget;
             if duk == inf { d };
-            d.mod(u, |du| range(0, n).fold(du, |v, du|
+            d[u].imod(|du| range(0, n).fold(du, |v, du|
                 let dkv = dk.@(v);
                 if dkv == inf { du };
                 let c = duk + dkv;
