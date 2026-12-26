@@ -34,18 +34,22 @@ import CPLib.Graph;
 // assert_eq(|_|"", dist, [0, 5, 8, 4])
 // ```
 dfs : I64 -> s -> (I64 -> Edge c -> s -> s) -> (I64 -> Edge c -> s -> s) -> Graph c -> s = |root, state, down, up, graph| (
-    // stack の要素は (辺の始点, 辺, 下りるなら true・戻るなら false)
-    let push_edges = |v, stack| graph.to_iter_edges(v).fold(stack, |e, stack| stack.push_back((v, e, true)));
+    // stack の要素は、これから下りる辺が (始点, 辺)、下りた後の、いずれ戻る辺が (-1 - 始点, 辺)
+    let push_edges = |v, visited : Array Bool, stack| graph.to_iter_edges(v).fold(stack, |e, stack|
+        if visited.@(e.@to) { stack } else { stack.push_back((v, e)) }
+    );
     let visited = Array::fill(graph.@size, false).set(root, true);
-    loop((state, visited, push_edges(root, [])), |(state, visited, stack)|
+    loop((state, visited, push_edges(root, visited, [])), |(state, visited, stack)|
         if stack.is_empty { break $ state };
-        let (v, e, is_down) = stack.get_last.as_some;
-        let stack = stack.pop_back;
-        if !is_down { continue $ (up(v, e, state), visited, stack) };
+        let top = stack.@size - 1;
+        let (v, e) = stack.@(top);
+        if v < 0 { continue $ (up(-1 - v, e, state), visited, stack.pop_back) };
         let to = e.@to;
-        if visited.@(to) { continue $ (state, visited, stack) };
+        // 積んだ後に、別の辺から訪れたことがある
+        if visited.@(to) { continue $ (state, visited, stack.pop_back) };
         let state = down(v, e, state);
-        // 戻る辺を先に積むので、to から先を調べ終えた後に取り出される
-        continue $ (state, visited.set(to, true), push_edges(to, stack.push_back((v, e, false))))
+        let visited = visited.set(to, true);
+        // to から出る辺を戻る辺の上に積むので、戻る辺は to から先を調べ終えた後に取り出される
+        continue $ (state, visited, push_edges(to, visited, stack.set(top, (-1 - v, e))))
     )
 );
