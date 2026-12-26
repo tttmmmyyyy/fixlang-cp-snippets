@@ -1,0 +1,51 @@
+module Snippets.Dfs;
+
+import CPLib.Graph;
+
+// 深さ優先探索
+
+// 深さ優先探索：`root`から到達できる頂点を訪れながら、状態を更新する
+//
+// 初期値を`state`として、まだ訪れていない頂点へ辺を下りるときに`down`で、その頂点から先を調べ終えて同じ辺を戻るときに`up`で、
+// 状態を更新する。どちらも、辺の始点の頂点番号、辺、状態を受け取る。
+//
+// `root`には下りてくる辺がないので、`root`の分は初期値に入れておく。同じ頂点から出る辺を調べる順番は決まっていない。
+//
+// 計算量：O(n + m)。ほかに`down`と`up`を、それぞれ高々 n - 1 回呼ぶ
+//
+// # Parameters
+// - `root` : 探索を始める頂点
+// - `state` : 状態の初期値
+// - `down` : 辺を下りるときの更新
+// - `up` : 辺を戻るときの更新
+// - `graph` : グラフ
+//
+// # Examples
+// ```fix
+// # import CPLib.Graph;
+// // 辺 0 - 1（長さ 5）、1 - 2（長さ 3）、0 - 3（長さ 4）からなる木
+// let edges = [(0, 1, 5), (1, 2, 3), (0, 3, 4)];
+// let g = edges.to_iter.fold(GraphBuilder::create(4), |(a, b, c), g| g.add_edge(a, b, c).add_edge(b, a, c)).build;
+// // 0 を根とする部分木の大きさ
+// let sizes = g.dfs(0, Array::fill(4, 1), |_, _, s| s, |v, e, s| let sub = s.@(e.@to); s.mod(v, |x| x + sub));
+// assert_eq(|_|"", sizes, [4, 2, 1, 1]);;
+// // 0 からの距離
+// let dist = g.dfs(0, Array::fill(4, 0), |v, e, d| let x = d.@(v); d.set(e.@to, x + e.@data), |_, _, d| d);
+// assert_eq(|_|"", dist, [0, 5, 8, 4])
+// ```
+dfs : I64 -> s -> (I64 -> Edge c -> s -> s) -> (I64 -> Edge c -> s -> s) -> Graph c -> s = |root, state, down, up, graph| (
+    // stack の要素は (辺の始点, 辺, 下りるなら true・戻るなら false)
+    let push_edges = |v, stack| graph.to_iter_edges(v).fold(stack, |e, stack| stack.push_back((v, e, true)));
+    let visited = Array::fill(graph.@size, false).set(root, true);
+    loop((state, visited, push_edges(root, [])), |(state, visited, stack)|
+        if stack.is_empty { break $ state };
+        let (v, e, is_down) = stack.get_last.as_some;
+        let stack = stack.pop_back;
+        if !is_down { continue $ (up(v, e, state), visited, stack) };
+        let to = e.@to;
+        if visited.@(to) { continue $ (state, visited, stack) };
+        let state = down(v, e, state);
+        // 戻る辺を先に積むので、to から先を調べ終えた後に取り出される
+        continue $ (state, visited.set(to, true), push_edges(to, stack.push_back((v, e, false))))
+    )
+);

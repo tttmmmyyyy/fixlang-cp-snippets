@@ -3,6 +3,7 @@ module Test;
 import CPLib.Arithmetic;
 import CPLib.Graph;
 import EZS::{cd, run_o, run_wi_oec, Context::default};
+import Snippets.Dfs;
 import Snippets.Integer;
 import Snippets.Pell;
 import Snippets.RollingHash;
@@ -17,6 +18,8 @@ test : IO () = (
     test_pell_solutions;;
     test_rolling_hash;;
     test_warshall_floyd;;
+    test_dfs;;
+    test_dfs_long_path;;
     test_out_of_range;;
     test_paste;;
     test_list;;
@@ -332,4 +335,47 @@ test_warshall_floyd : IO () = (
     ).build;
     let d = g.warshall_floyd;
     assert(|_|"negative cycle with overflow", range(0, n).check_any(|u| d.@(u).@(u) < 0))
+);
+
+// `down`と`up`の呼び出しを記録し、深さ優先探索の順になっていることを、根から今いる頂点までの道をたどり直して確かめる
+test_dfs : IO () = (
+    range(0, 300).fold_m(3_U64, |case, seed|
+        let seed = _next_seed(seed);
+        let n = 1 + _seed_below(8, seed);
+        let seed = _next_seed(seed);
+        let m = _seed_below(3 * n, seed);
+        let (b, seed) = _random_graph_without_negative_cycle(n, m, seed);
+        let g = b.build;
+        let msg = |what| "dfs case={}: {}".format((case, what));
+        let neighbors = |v| g.to_iter_edges(v).map(|e| (e.@to, e.@data)).to_array;
+        let all_visited = |v, visited : Array Bool| neighbors(v).to_iter.check_all(|(to, _)| visited.@(to));
+        let log = g.dfs(0, [], |v, e, log| log.push_back((true, v, e.@to, e.@data)), |v, e, log| log.push_back((false, v, e.@to, e.@data)));
+        let init = ([0], Array::fill(n, false).set(0, true));
+        let (path, visited) = *log.to_iter.fold_m(init, |(is_down, v, to, data), (path, visited)|
+            if is_down {
+                assert_eq(|_|msg("down starts at the current vertex"), path.get_last, some(v));;
+                assert(|_|msg("down follows an edge"), neighbors(v).to_iter.check_any(|e| e == (to, data)));;
+                assert(|_|msg("down enters a new vertex"), !visited.@(to));;
+                pure $ (path.push_back(to), visited.set(to, true))
+            };
+            assert_eq(|_|msg("up leaves the current vertex"), path.get_last, some(to));;
+            assert(|_|msg("up leaves a finished vertex"), all_visited(to, visited));;
+            let path = path.pop_back;
+            assert_eq(|_|msg("up returns to the parent"), path.get_last, some(v));;
+            assert(|_|msg("up follows an edge"), neighbors(v).to_iter.check_any(|e| e == (to, data)));;
+            pure $ (path, visited)
+        );
+        assert_eq(|_|msg("ends at the root"), path, [0]);;
+        assert(|_|msg("the root is finished"), all_visited(0, visited));;
+        pure $ seed
+    );;
+    pure()
+);
+
+// 深さが 10^6 の道でも、スタックオーバーフローを起こさない
+test_dfs_long_path : IO () = (
+    let n = 1000000;
+    let g = range(1, n).fold(GraphBuilder::create(n), |v, b| b.add_edge(v - 1, v, ()).add_edge(v, v - 1, ())).build;
+    let sizes = g.dfs(0, Array::fill(n, 1), |_, _, s| s, |v, e, s| let sub = s.@(e.@to); s.mod(v, |x| x + sub));
+    assert(|_|"dfs long path", range(0, n).check_all(|v| sizes.@(v) == n - v))
 );
