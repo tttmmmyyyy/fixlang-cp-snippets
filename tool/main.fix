@@ -5,6 +5,9 @@
 //                                      最新のバックアップの中身に戻す
 //     snip --list                      コード片の一覧を見せる
 //
+// コード片の名前は、モジュールの名前を小文字にして、単語をハイフンでつないだもの。`Snippets.WarshallFloyd` なら
+// `warshall-floyd` になる。
+//
 // コード片 `Snippets.X` を貼るときは、`module` と `import` の行より後ろを、名前空間 `X` で囲んで写す。
 // コード片で定義した `f` の完全な名前は、リポジトリでは `Snippets.X::f`、モジュール `Main` に貼った後は
 // `Main::X::f` で、どちらも `X::f` と書いて参照できる。そのため、コード片の中の参照は貼った後も同じものを
@@ -110,43 +113,60 @@ remove_spaces = |line| line.to_iter_bytes.filter(|b| b != ' ' && b != '\t' && b 
 
 // コード片 1 つを、貼るのに要る部分に分けたもの。
 type Snippet = struct {
-    // モジュールの名前から `Snippets.` を除いたもの。中身を囲む名前空間の名前でもある。
+    // コマンドラインで指定する名前。`to_snippet_name(namespace_)`。
     name : String,
+    // モジュールの名前から `Snippets.` を除いたもの。中身を囲む名前空間の名前になる。
+    namespace_ : String,
     // 先頭のコメントの 1 行目 (`// ` を除いたもの)。
     title : String,
-    // `import Snippets.Y;` で使うコード片の名前 `Y`。
+    // `import Snippets.Y;` で使うコード片の名前。
     uses : Array String,
     // それ以外の `import` の行。
     imports : Array String,
-    // `module` と `import` の行より後ろを、名前空間 `name` で囲んだもの。
+    // `module` と `import` の行より後ろを、名前空間 `namespace_` で囲んだもの。
     body : String
 };
+
+// モジュールの名前 (`Snippets.` を除いたもの) から、コード片の名前を作る。大文字を小文字にし、先頭以外の大文字の前に
+// ハイフンを入れる。
+//
+// # Examples
+// ```fix
+// assert_eq(|_|"", to_snippet_name("WarshallFloyd"), "warshall-floyd")
+// ```
+to_snippet_name : String -> String;
+to_snippet_name = |module_name| (
+    module_name.to_iter_bytes.enumerate.map(|(i, b)|
+        if b < 'A' || b > 'Z' { String::from_U8(b) };
+        (if i == 0 { "" } else { "-" }) + String::from_U8(b - 'A' + 'a')
+    ).concat_iter
+);
 
 // コード片のソースを、`Snippet` に分ける。
 //
 // # Parameters
-// * `name` - コード片の名前
+// * `module_name` - コード片のモジュールの名前から `Snippets.` を除いたもの
 // * `source` - コード片のソース
 parse_snippet : String -> String -> Snippet;
-parse_snippet = |name, source| (
+parse_snippet = |module_name, source| (
     let lines = source.split("\n").to_array;
     let at = range(0, lines.@size).filter(|i| lines.@(i).starts_with("module ") || lines.@(i).starts_with("import "))
         .fold(0, |i, _| i + 1);
     let import_lines = lines.get_sub(0, at).to_iter.map(strip_spaces).filter(|line| line.starts_with("import ")).to_array;
     let prefix = "import Snippets.";
     let uses = import_lines.to_iter.filter(|line| line.starts_with(prefix))
-        .map(|line| line.get_sub(prefix.@size, line.@size - 1)).to_array;
+        .map(|line| line.get_sub(prefix.@size, line.@size - 1).to_snippet_name).to_array;
     let imports = import_lines.to_iter.filter(|line| !line.starts_with(prefix)).to_array;
     let content = lines.get_sub(at, lines.@size).to_iter.join("\n").strip_spaces.split("\n").to_array;
     let title = if content.@(0).starts_with("// ") { content.@(0).get_sub(3, content.@(0).@size) } else { "" };
     let indented = content.map(|line| if line == "" { line } else { "    " + line });
-    let body = ["namespace " + name + " {"].append(indented).push_back("}").to_iter.join("\n");
-    Snippet { name : name, title : title, uses : uses, imports : imports, body : body }
+    let body = ["namespace " + module_name + " {"].append(indented).push_back("}").to_iter.join("\n");
+    Snippet { name : to_snippet_name(module_name), namespace_ : module_name, title : title, uses : uses, imports : imports, body : body }
 );
 
 // 埋め込んだコード片をすべて `Snippet` にしたもの。
 all_snippets : Array Snippet;
-all_snippets = snippet_sources.map(|(name, source)| parse_snippet(name, source));
+all_snippets = snippet_sources.map(|(module_name, source)| parse_snippet(module_name, source));
 
 // `names` のコード片と、それらが使うコード片を、使われるものが先に来る順に並べる。
 //
@@ -195,7 +215,7 @@ paste = |text, order| (
     let lines = text.split("\n").to_array;
     let keys = lines.map(remove_spaces);
     let has_line = |line : String| (let key = remove_spaces(line); keys.to_iter.check_any(|k| k == key));
-    let order = order.to_iter.filter(|s| !has_line("namespace " + s.@name + " {")).to_array;
+    let order = order.to_iter.filter(|s| !has_line("namespace " + s.@namespace_ + " {")).to_array;
     if order.@size == 0 { (text, []) };
     let imports = order.to_iter.flat_map(|s| s.@imports.to_iter).fold([], |line, imports| (
         if has_line(line) || imports.to_iter.check_any(|l| l == line) { imports } else { imports.push_back(line) }
