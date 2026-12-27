@@ -346,27 +346,42 @@ test_dfs : IO () = (
         let m = _seed_below(3 * n, seed);
         let (b, seed) = _random_graph_without_negative_cycle(n, m, seed);
         let g = b.build;
-        let msg = |what| "dfs case={}: {}".format((case, what));
+        // 1/4 の頂点を、最初から訪問済みにする
+        let (initial, seed) = range(0, n).fold((Array::fill(n, false), seed), |v, (visited, seed)|
+            let seed = _next_seed(seed);
+            (visited.set(v, _seed_below(4, seed) == 0), seed)
+        );
         let neighbors = |v| g.to_iter_edges(v).map(|e| (e.@to, e.@data)).to_array;
         let all_visited = |v, visited : Array Bool| neighbors(v).to_iter.check_all(|(to, _)| visited.@(to));
-        let log = g.dfs(0, [], |v, e, log| log.push_back((true, v, e.@to, e.@data)), |v, e, log| log.push_back((false, v, e.@to, e.@data)));
-        let init = ([0], Array::fill(n, false).set(0, true));
-        let (path, visited) = *log.to_iter.fold_m(init, |(is_down, v, to, data), (path, visited)|
-            if is_down {
-                assert_eq(|_|msg("down starts at the current vertex"), path.get_last, some(v));;
-                assert(|_|msg("down follows an edge"), neighbors(v).to_iter.check_any(|e| e == (to, data)));;
-                assert(|_|msg("down enters a new vertex"), !visited.@(to));;
-                pure $ (path.push_back(to), visited.set(to, true))
+        // 全頂点を順に根にして、訪問済みの頂点を引き継ぐ
+        let visited = *range(0, n).fold_m(initial, |root, before|
+            let msg = |what| "dfs case={}, root={}: {}".format((case, root, what));
+            let (log, after) = g.dfs(root, ([], before), |v, e, log| log.push_back((true, v, e.@to, e.@data)), |v, e, log| log.push_back((false, v, e.@to, e.@data)));
+            if before.@(root) {
+                assert(|_|msg("a visited root calls nothing"), log.is_empty);;
+                assert_eq(|_|msg("a visited root visits nothing"), after, before);;
+                pure $ after
             };
-            assert_eq(|_|msg("up leaves the current vertex"), path.get_last, some(to));;
-            assert(|_|msg("up leaves a finished vertex"), all_visited(to, visited));;
-            let path = path.pop_back;
-            assert_eq(|_|msg("up returns to the parent"), path.get_last, some(v));;
-            assert(|_|msg("up follows an edge"), neighbors(v).to_iter.check_any(|e| e == (to, data)));;
-            pure $ (path, visited)
+            let (path, visited) = *log.to_iter.fold_m(([root], before.set(root, true)), |(is_down, v, to, data), (path, visited)|
+                if is_down {
+                    assert_eq(|_|msg("down starts at the current vertex"), path.get_last, some(v));;
+                    assert(|_|msg("down follows an edge"), neighbors(v).to_iter.check_any(|e| e == (to, data)));;
+                    assert(|_|msg("down enters a new vertex"), !visited.@(to));;
+                    pure $ (path.push_back(to), visited.set(to, true))
+                };
+                assert_eq(|_|msg("up leaves the current vertex"), path.get_last, some(to));;
+                assert(|_|msg("up leaves a finished vertex"), all_visited(to, visited));;
+                let path = path.pop_back;
+                assert_eq(|_|msg("up returns to the parent"), path.get_last, some(v));;
+                assert(|_|msg("up follows an edge"), neighbors(v).to_iter.check_any(|e| e == (to, data)));;
+                pure $ (path, visited)
+            );
+            assert_eq(|_|msg("ends at the root"), path, [root]);;
+            assert(|_|msg("the root is finished"), all_visited(root, visited));;
+            assert_eq(|_|msg("returns the visited vertices"), after, visited);;
+            pure $ after
         );
-        assert_eq(|_|msg("ends at the root"), path, [0]);;
-        assert(|_|msg("the root is finished"), all_visited(0, visited));;
+        assert(|_|"dfs case=" + case.to_string + ": every vertex is visited", visited.to_iter.check_all(|x| x));;
         pure $ seed
     );;
     pure()
@@ -376,6 +391,6 @@ test_dfs : IO () = (
 test_dfs_long_path : IO () = (
     let n = 1000000;
     let g = range(1, n).fold(GraphBuilder::create(n), |v, b| b.add_edge(v - 1, v, ()).add_edge(v, v - 1, ())).build;
-    let sizes = g.dfs(0, Array::fill(n, 1), |_, _, s| s, |v, e, s| let sub = s.@(e.@to); s.mod(v, |x| x + sub));
+    let (sizes, _) = g.dfs(0, (Array::fill(n, 1), Array::fill(n, false)), |_, _, s| s, |v, e, s| let sub = s.@(e.@to); s.mod(v, |x| x + sub));
     assert(|_|"dfs long path", range(0, n).check_all(|v| sizes.@(v) == n - v))
 );
