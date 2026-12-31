@@ -1,4 +1,4 @@
-proj_file_hash = "3af2b5a9cb76c617fe95b640de570194"
+proj_file_hash = "2a9270848d076e82f347c36d1018b223"
 
 [[dependencies]]
 name = "binary-heap"
