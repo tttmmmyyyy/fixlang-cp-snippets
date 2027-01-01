@@ -20,7 +20,7 @@ import CPLib.Graph;
 //
 // # Parameters
 // - `root` : 探索を始める頂点
-// - `init` : 状態の初期値`state`と、訪問済みの頂点`visited`の組
+// - `(state, visited)` : 状態の初期値と、訪問済みの頂点の組
 // - `down` : 辺を下りるときの更新
 // - `up` : 辺を戻るときの更新
 // - `graph` : グラフ
@@ -44,9 +44,7 @@ import CPLib.Graph;
 // );
 // assert_eq(|_|"", color, [0, 1, 0, 1])
 // ```
-dfs : I64 -> (s, Array Bool) -> (I64 -> Edge c -> s -> s) -> (I64 -> Edge c -> s -> s) -> Graph c -> (s, Array Bool) = |root, init, down, up, graph| (
-    // 引数の並びで (state, visited) と分解すると、Fix 1.6.1 では down と up の呼び出しが展開されず、遅くなる
-    let (state, visited) = init;
+dfs : I64 -> (s, Array Bool) -> (I64 -> Edge c -> s -> s) -> (I64 -> Edge c -> s -> s) -> Graph c -> (s, Array Bool) = |root, (state, visited), down, up, graph| (
     if visited.@(root) { (state, visited) };
     // stack の要素は、これから下りる辺が (始点, 辺)、下りた後の、いずれ戻る辺が (-1 - 始点, 辺)
     let push_edges = |v, visited : Array Bool, stack| graph.to_iter_edges(v).fold(stack, |e, stack|
